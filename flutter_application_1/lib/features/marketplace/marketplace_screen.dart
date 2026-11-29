@@ -561,9 +561,7 @@ class _MarketAccountScreenState extends State<MarketplaceAccountScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _register ? 'Pazar hesabı oluştur' : 'Pazar hesabına giriş',
-        ),
+        title: Text(_register ? 'Hesap oluştur' : 'Hesabına giriş'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -575,13 +573,13 @@ class _MarketAccountScreenState extends State<MarketplaceAccountScreen> {
           ),
           const SizedBox(height: 12),
           const Text(
-            'İlan verebilmek için doğrulama',
+            'BAÜN Mobil hesabın',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           const Text(
-            'E-posta sahipliği doğrulanır; BAÜN öğrencisi veya yeni başlayacak öğrenci olduğunu admin ekibi onaylamadan ilan yayımlanmaz.',
+            'Yemek, duyuru ve harita içerikleri için giriş gerekmez. Pazar bölümünde ilan vermek için e-posta doğrulaması ve öğrenci onayı gerekir.',
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 22),
