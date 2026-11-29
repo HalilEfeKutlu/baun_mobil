@@ -3,13 +3,24 @@ import 'package:flutter/material.dart';
 import '../announcements/announcements_screen.dart';
 import '../home/home_screen.dart';
 import '../home/university_meal_menu_repository.dart';
+import '../home/university_academic_calendar_repository.dart';
+import '../announcements/university_announcements_repository.dart';
 import '../map/campus_map_screen.dart';
 import '../transport/ring_screen.dart';
+import '../shared/baun_brand_mark.dart';
+import '../marketplace/marketplace_screen.dart';
 
 class MainNavigationShell extends StatefulWidget {
-  const MainNavigationShell({super.key, this.mealMenuRepository});
+  const MainNavigationShell({
+    super.key,
+    this.mealMenuRepository,
+    this.announcementsRepository,
+    this.academicCalendarRepository,
+  });
 
   final MealMenuRepository? mealMenuRepository;
+  final AnnouncementsRepository? announcementsRepository;
+  final AcademicCalendarRepository? academicCalendarRepository;
 
   @override
   State<MainNavigationShell> createState() => _MainNavigationShellState();
@@ -39,6 +50,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       icon: Icons.map_outlined,
       selectedIcon: Icons.map,
     ),
+    _NavigationDestinationData(
+      label: 'Pazar',
+      icon: Icons.storefront_outlined,
+      selectedIcon: Icons.storefront,
+    ),
   ];
 
   @override
@@ -47,14 +63,44 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       HomeScreen(
         repository:
             widget.mealMenuRepository ?? const UniversityMealMenuRepository(),
+        academicCalendarRepository: widget.academicCalendarRepository,
+        onOpenAnnouncements: () => setState(() => _selectedIndex = 1),
       ),
-      const AnnouncementsScreen(),
+      AnnouncementsScreen(
+        repository:
+            widget.announcementsRepository ??
+            const UniversityAnnouncementsRepository(),
+      ),
       const RingScreen(),
       const CampusMapScreen(),
+      const MarketplaceScreen(),
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(_destinations[_selectedIndex].label)),
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: const Row(
+          children: [
+            BaunBrandMark(size: 34),
+            SizedBox(width: 10),
+            Text(
+              'BAÜN Mobil',
+              style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -.3),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Hesap',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const MarketplaceAccountScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
+        ],
+      ),
       body: IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,

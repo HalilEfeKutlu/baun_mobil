@@ -1,0 +1,103 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid));
+    }
+
+    match /campusLocations/{locationId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /campusFacilities/{facilityId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /ringRoutes/{routeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /appAnnouncements/{announcementId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Admin membership is managed only through the Firebase Console or a
+    // trusted server. Client apps must never grant themselves admin access.
+    match /adminUsers/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Marketplace accounts may submit a pending verification request, but only
+    // project admins can approve or reject it. Prospective students use the
+    // same manual review path as current students.
+    match /marketplaceUsers/{uid} {
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == false
+        && request.resource.data.verificationStatus == 'pending'
+        && request.resource.data.verificationType in ['current_student', 'incoming_student']
+        && request.resource.data.keys().hasOnly([
+          'email', 'emailVerified', 'verificationStatus', 'verificationType', 'createdAt'
+        ]);
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow update: if isAdmin() || (signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailVerified'])
+        && request.resource.data.emailVerified == true);
+      allow delete: if isAdmin();
+    }
+
+    function marketplaceApproved() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && get(/databases/$(database)/documents/marketplaceUsers/$(request.auth.uid)).data.verificationStatus == 'approved';
+    }
+
+    match /marketplaceListings/{listingId} {
+      allow read: if resource.data.status == 'active' || isAdmin();
+      allow create: if marketplaceApproved()
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.status == 'active'
+        && request.resource.data.sellerName is string
+        && request.resource.data.sellerName.size() >= 2
+        && request.resource.data.sellerName.size() <= 40
+        && (request.resource.data.contactEmail == null || request.resource.data.contactEmail == request.auth.token.email)
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 4
+        && request.resource.data.title.size() <= 70
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.category in ['Kitap', 'Kıyafet', 'Elektronik', 'Ev eşyası', 'Diğer']
+        && request.resource.data.price is number
+        && request.resource.data.price >= 0
+        && request.resource.data.price <= 1000000
+        && request.resource.data.keys().hasOnly([
+          'title', 'description', 'category', 'price', 'sellerId',
+          'sellerName', 'contactEmail', 'status', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() || (marketplaceApproved()
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status == 'removed');
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
