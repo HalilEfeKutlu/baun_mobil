@@ -23,6 +23,7 @@ class MarketplaceScreen extends StatefulWidget {
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
   String _category = 'Tümü';
   String _query = '';
+  bool _sortByPrice = false;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +79,19 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     ],
                   ),
                 ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _sortByPrice = !_sortByPrice),
+                    icon: const Icon(Icons.sort),
+                    label: Text(
+                      _sortByPrice
+                          ? 'Fiyat: düşükten yükseğe'
+                          : 'Sıralama: yeniler',
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -115,6 +129,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                       (_query.isEmpty || search.contains(_query));
                 }).toList();
                 docs.sort((a, b) {
+                  if (_sortByPrice) {
+                    final aPrice = (a.data()['price'] as num?) ?? 0;
+                    final bPrice = (b.data()['price'] as num?) ?? 0;
+                    return aPrice.compareTo(bPrice);
+                  }
                   final aDate = a.data()['createdAt'];
                   final bDate = b.data()['createdAt'];
                   if (aDate is! Timestamp || bDate is! Timestamp) return 0;
@@ -142,6 +161,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                       'status': status,
                       'updatedAt': FieldValue.serverTimestamp(),
                     }),
+                    onEdit: () => _editListing(context, docs[index]),
                   ),
                 );
               },
@@ -149,6 +169,17 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _editListing(
+    BuildContext context,
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) =>
+          _ListingEditorDialog(reference: doc.reference, initial: doc.data()),
     );
   }
 
@@ -191,15 +222,17 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             'status': 'open',
             'createdAt': FieldValue.serverTimestamp(),
           });
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Bildirimin admin ekibine iletildi.')),
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Bildirim gönderilemedi.')),
         );
+      }
     }
   }
 
@@ -277,12 +310,14 @@ class _ListingCard extends StatelessWidget {
     required this.isOwner,
     required this.onReport,
     required this.onStatus,
+    required this.onEdit,
   });
   final String id;
   final Map<String, dynamic> data;
   final bool isOwner;
   final VoidCallback onReport;
   final ValueChanged<String> onStatus;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -324,6 +359,11 @@ class _ListingCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 12),
+            Text(
+              '${data['condition'] ?? 'Belirtilmedi'} · Teslim: ${data['pickupLocation'] ?? 'Çağış Kampüsü'}',
+              style: const TextStyle(color: Color(0xFF737E8C), fontSize: 12),
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Chip(
@@ -357,37 +397,42 @@ class _ListingCard extends StatelessWidget {
                   label: const Text('Satıcıya e-posta gönder'),
                 ),
               ),
-            if (isOwner || !isOwner)
-              Align(
-                alignment: Alignment.centerRight,
-                child: PopupMenuButton<String>(
-                  tooltip: 'İlan işlemleri',
-                  onSelected: (value) =>
-                      value == 'report' ? onReport() : onStatus(value),
-                  itemBuilder: (_) => [
-                    if (isOwner)
-                      const PopupMenuItem(
-                        value: 'reserved',
-                        child: Text('Ayrıldı olarak işaretle'),
-                      ),
-                    if (isOwner)
-                      const PopupMenuItem(
-                        value: 'sold',
-                        child: Text('Satıldı'),
-                      ),
-                    if (isOwner)
-                      const PopupMenuItem(
-                        value: 'removed',
-                        child: Text('İlanı kaldır'),
-                      ),
-                    if (!isOwner)
-                      const PopupMenuItem(
-                        value: 'report',
-                        child: Text('İlanı bildir'),
-                      ),
-                  ],
-                ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: PopupMenuButton<String>(
+                tooltip: 'İlan işlemleri',
+                onSelected: (value) {
+                  if (value == 'report') {
+                    onReport();
+                  } else if (value == 'edit') {
+                    onEdit();
+                  } else {
+                    onStatus(value);
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (isOwner)
+                    const PopupMenuItem(value: 'edit', child: Text('Düzenle')),
+                  if (isOwner)
+                    const PopupMenuItem(
+                      value: 'reserved',
+                      child: Text('Ayrıldı olarak işaretle'),
+                    ),
+                  if (isOwner)
+                    const PopupMenuItem(value: 'sold', child: Text('Satıldı')),
+                  if (isOwner)
+                    const PopupMenuItem(
+                      value: 'removed',
+                      child: Text('İlanı kaldır'),
+                    ),
+                  if (!isOwner)
+                    const PopupMenuItem(
+                      value: 'report',
+                      child: Text('İlanı bildir'),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),
@@ -409,7 +454,9 @@ class _CreateListingScreenState extends State<_CreateListingScreen> {
   final _description = TextEditingController();
   final _price = TextEditingController();
   final _name = TextEditingController();
+  final _pickupLocation = TextEditingController(text: 'Çağış Kampüsü');
   String _category = 'Kitap';
+  String _condition = 'İyi';
   bool _showEmail = false;
   bool _saving = false;
 
@@ -419,6 +466,7 @@ class _CreateListingScreenState extends State<_CreateListingScreen> {
     _description.dispose();
     _price.dispose();
     _name.dispose();
+    _pickupLocation.dispose();
     super.dispose();
   }
 
@@ -429,6 +477,8 @@ class _CreateListingScreenState extends State<_CreateListingScreen> {
       await FirebaseFirestore.instance.collection('marketplaceListings').add({
         'title': _title.text.trim(),
         'description': _description.text.trim(),
+        'condition': _condition,
+        'pickupLocation': _pickupLocation.text.trim(),
         'category': _category,
         'price': num.parse(_price.text.trim().replaceAll(',', '.')),
         'sellerId': widget.user.uid,
@@ -474,6 +524,28 @@ class _CreateListingScreenState extends State<_CreateListingScreen> {
             maxLength: 70,
             validator: (v) => v == null || v.trim().length < 4
                 ? 'En az 4 karakter yaz.'
+                : null,
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _condition,
+            decoration: const InputDecoration(labelText: 'Ürün durumu'),
+            items: const [
+              DropdownMenuItem(value: 'Yeni', child: Text('Yeni')),
+              DropdownMenuItem(value: 'İyi', child: Text('İyi')),
+              DropdownMenuItem(
+                value: 'Kullanılmış',
+                child: Text('Kullanılmış'),
+              ),
+            ],
+            onChanged: (value) => setState(() => _condition = value ?? 'İyi'),
+          ),
+          TextFormField(
+            controller: _pickupLocation,
+            decoration: const InputDecoration(
+              labelText: 'Teslim buluşma noktası',
+            ),
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Bir teslim noktası yaz.'
                 : null,
           ),
           TextFormField(
@@ -531,6 +603,226 @@ class _CreateListingScreenState extends State<_CreateListingScreen> {
         ],
       ),
     ),
+  );
+}
+
+class MyMarketplaceListingsScreen extends StatelessWidget {
+  const MyMarketplaceListingsScreen({required this.user, super.key});
+  final User user;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('İlanlarım')),
+    body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('marketplaceListings')
+          .where('sellerId', isEqualTo: user.uid)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text('İlanların alınamadı: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) {
+          return const Center(child: Text('Henüz ilan oluşturmadın.'));
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final doc = docs[index];
+            final data = doc.data();
+            return Card(
+              child: ListTile(
+                title: Text(data['title'] as String? ?? 'İsimsiz ilan'),
+                subtitle: Text(
+                  '${data['price'] ?? 0} ₺ · ${_listingStatus(data['status'] as String?)}',
+                ),
+                trailing: PopupMenuButton<String>(
+                  tooltip: 'İlanı yönet',
+                  onSelected: (value) async {
+                    if (value == 'edit') {
+                      await showDialog<void>(
+                        context: context,
+                        builder: (_) => _ListingEditorDialog(
+                          reference: doc.reference,
+                          initial: data,
+                        ),
+                      );
+                    } else {
+                      await doc.reference.update({
+                        'status': value,
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      });
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Düzenle')),
+                    PopupMenuItem(value: 'active', child: Text('Yayına al')),
+                    PopupMenuItem(value: 'reserved', child: Text('Ayrıldı')),
+                    PopupMenuItem(value: 'sold', child: Text('Satıldı')),
+                    PopupMenuItem(value: 'removed', child: Text('Kaldır')),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
+String _listingStatus(String? status) => switch (status) {
+  'reserved' => 'Ayrıldı',
+  'sold' => 'Satıldı',
+  'removed' => 'Kaldırıldı',
+  _ => 'Yayında',
+};
+
+class _ListingEditorDialog extends StatefulWidget {
+  const _ListingEditorDialog({required this.reference, required this.initial});
+  final DocumentReference<Map<String, dynamic>> reference;
+  final Map<String, dynamic> initial;
+  @override
+  State<_ListingEditorDialog> createState() => _ListingEditorDialogState();
+}
+
+class _ListingEditorDialogState extends State<_ListingEditorDialog> {
+  late final _title = TextEditingController(
+    text: widget.initial['title'] as String? ?? '',
+  );
+  late final _description = TextEditingController(
+    text: widget.initial['description'] as String? ?? '',
+  );
+  late final _price = TextEditingController(
+    text: widget.initial['price']?.toString() ?? '',
+  );
+  late final _pickup = TextEditingController(
+    text: widget.initial['pickupLocation'] as String? ?? '',
+  );
+  late String _condition = widget.initial['condition'] as String? ?? 'İyi';
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    _price.dispose();
+    _pickup.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final price = num.tryParse(_price.text.trim().replaceAll(',', '.'));
+    final titleLength = _title.text.trim().length;
+    final descriptionLength = _description.text.trim().length;
+    final pickupLength = _pickup.text.trim().length;
+    if (titleLength < 4 ||
+        titleLength > 70 ||
+        descriptionLength < 10 ||
+        descriptionLength > 500 ||
+        price == null ||
+        price < 0 ||
+        price > 1000000 ||
+        pickupLength < 2 ||
+        pickupLength > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Başlık, açıklama, fiyat ve teslim noktası alanlarını kontrol et.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.reference.update({
+        'title': _title.text.trim(),
+        'description': _description.text.trim(),
+        'price': price,
+        'condition': _condition,
+        'pickupLocation': _pickup.text.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('İlan güncellenemedi: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('İlanı düzenle'),
+    content: SizedBox(
+      width: 480,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _title,
+              maxLength: 70,
+              decoration: const InputDecoration(labelText: 'Başlık'),
+            ),
+            TextField(
+              controller: _description,
+              minLines: 2,
+              maxLines: 5,
+              maxLength: 500,
+              decoration: const InputDecoration(labelText: 'Açıklama'),
+            ),
+            TextField(
+              controller: _price,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(labelText: 'Fiyat (₺)'),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _condition,
+              decoration: const InputDecoration(labelText: 'Ürün durumu'),
+              items: const [
+                DropdownMenuItem(value: 'Yeni', child: Text('Yeni')),
+                DropdownMenuItem(value: 'İyi', child: Text('İyi')),
+                DropdownMenuItem(
+                  value: 'Kullanılmış',
+                  child: Text('Kullanılmış'),
+                ),
+              ],
+              onChanged: (value) => setState(() => _condition = value ?? 'İyi'),
+            ),
+            TextField(
+              controller: _pickup,
+              maxLength: 100,
+              decoration: const InputDecoration(
+                labelText: 'Teslim buluşma noktası',
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.pop(context),
+        child: const Text('İptal'),
+      ),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Text(_saving ? 'Kaydediliyor…' : 'Kaydet'),
+      ),
+    ],
   );
 }
 
@@ -658,6 +950,17 @@ class _MarketAccountScreenState extends State<MarketplaceAccountScreen> {
                       'Doğrulama durumu yalnızca pazar ilanları için kullanılır.',
                     ),
                   ),
+                ),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          MyMarketplaceListingsScreen(user: signedInUser),
+                    ),
+                  ),
+                  icon: const Icon(Icons.storefront_outlined),
+                  label: const Text('İlanlarım'),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(

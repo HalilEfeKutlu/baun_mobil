@@ -65,6 +65,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             widget.mealMenuRepository ?? const UniversityMealMenuRepository(),
         academicCalendarRepository: widget.academicCalendarRepository,
         onOpenAnnouncements: () => setState(() => _selectedIndex = 1),
+        onOpenRing: () => setState(() => _selectedIndex = 2),
       ),
       AnnouncementsScreen(
         repository:

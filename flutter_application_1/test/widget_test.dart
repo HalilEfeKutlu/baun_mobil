@@ -51,9 +51,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.directions_bus_outlined));
     await tester.pumpAndSettle();
     expect(
-      find.text(
-        'Ekip tarafından eklenen sefer saatleri ve duraklar burada listelenecek.',
-      ),
+      find.text('Sefer bilgileri eklenince burada gösterilecek.'),
       findsOneWidget,
     );
 

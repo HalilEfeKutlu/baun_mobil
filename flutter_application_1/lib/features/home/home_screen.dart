@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_cached_pdfview/flutter_cached_pdfview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -6,18 +8,21 @@ import 'academic_calendar.dart';
 import 'meal_menu.dart';
 import 'university_academic_calendar_repository.dart';
 import 'university_meal_menu_repository.dart';
+import '../transport/ring_schedule.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.repository,
     this.academicCalendarRepository,
     this.onOpenAnnouncements,
+    this.onOpenRing,
     super.key,
   });
 
   final MealMenuRepository repository;
   final AcademicCalendarRepository? academicCalendarRepository;
   final VoidCallback? onOpenAnnouncements;
+  final VoidCallback? onOpenRing;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -68,6 +73,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 10),
           _buildMenuCard(context),
+          const SizedBox(height: 22),
+          _RingOverviewCard(onTap: widget.onOpenRing),
           const SizedBox(height: 22),
           _SectionHeading(
             icon: Icons.campaign_rounded,
@@ -312,6 +319,84 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _formatDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+}
+
+class _RingOverviewCard extends StatefulWidget {
+  const _RingOverviewCard({this.onTap});
+  final VoidCallback? onTap;
+  @override
+  State<_RingOverviewCard> createState() => _RingOverviewCardState();
+}
+
+class _RingOverviewCardState extends State<_RingOverviewCard> {
+  late DateTime _now = DateTime.now();
+  late final _ticker = Stream.periodic(const Duration(seconds: 20)).listen((_) {
+    if (mounted) {
+      setState(() => _now = DateTime.now());
+    }
+  });
+
+  @override
+  void dispose() {
+    _ticker.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (Firebase.apps.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('ringRoutes').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const SizedBox.shrink();
+        }
+        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final routes = snapshot.data!.docs
+            .map(RingSchedule.fromDocument)
+            .toList();
+        final next = findNextRingDeparture(routes, _now);
+        if (next == null) {
+          return const SizedBox.shrink();
+        }
+        final seconds = next.dateTime.difference(_now).inSeconds;
+        final minutes = (seconds / 60).ceil();
+        final hours = minutes ~/ 60;
+        final rest = minutes % 60;
+        final remaining = hours == 0
+            ? '$rest dk'
+            : rest == 0
+            ? '$hours sa'
+            : '$hours sa $rest dk';
+        final departureTime =
+            '${next.dateTime.hour.toString().padLeft(2, '0')}:${next.dateTime.minute.toString().padLeft(2, '0')}';
+        return Card(
+          child: Semantics(
+            button: widget.onTap != null,
+            label:
+                'En yakın ring $remaining sonra kalkıyor. '
+                '${next.schedule.origin} konumundan '
+                '${next.schedule.destination} yönüne. Kalkış saati $departureTime.',
+            child: ListTile(
+              onTap: widget.onTap,
+              leading: const CircleAvatar(
+                child: Icon(Icons.directions_bus_outlined),
+              ),
+              title: const Text('Sana en yakın ring'),
+              subtitle: Text(
+                '$remaining sonra · ${next.schedule.origin} → ${next.schedule.destination} · $departureTime',
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _WelcomeHeader extends StatelessWidget {
