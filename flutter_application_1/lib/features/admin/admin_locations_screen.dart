@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../map/campus_facility.dart';
 import '../map/campus_location.dart';
 import 'admin_marketplace_verification_screen.dart';
+import 'admin_marketplace_management_screen.dart';
 
 class AdminLocationsScreen extends StatelessWidget {
   const AdminLocationsScreen({required this.user, super.key});
@@ -60,7 +61,7 @@ class _AdminLocationTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
+    length: 4,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('BAÜN Mobil Yönetim'),
@@ -76,6 +77,7 @@ class _AdminLocationTabs extends StatelessWidget {
             Tab(text: 'Yerleşkeler'),
             Tab(text: 'Çağış noktaları'),
             Tab(text: 'Pazar doğrulamaları'),
+            Tab(text: 'Pazar yönetimi'),
           ],
         ),
       ),
@@ -84,6 +86,7 @@ class _AdminLocationTabs extends StatelessWidget {
           _LocationList(collectionName: 'campusLocations', facilities: false),
           _LocationList(collectionName: 'campusFacilities', facilities: true),
           AdminMarketplaceVerificationScreen(),
+          AdminMarketplaceManagementScreen(),
         ],
       ),
     ),

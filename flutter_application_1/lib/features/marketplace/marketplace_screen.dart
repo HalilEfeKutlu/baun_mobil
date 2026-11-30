@@ -85,7 +85,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: FirebaseFirestore.instance
                   .collection('marketplaceListings')
-                  .where('status', isEqualTo: 'active')
+                  .where('status', whereIn: const ['active', 'reserved'])
                   .limit(100)
                   .snapshots(),
               builder: (context, snapshot) {
@@ -106,7 +106,12 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   final search =
                       '${data['title'] ?? ''} ${data['description'] ?? ''}'
                           .toLowerCase();
-                  return categoryMatch &&
+                  final expiry = data['expiresAt'];
+                  final notExpired =
+                      expiry is! Timestamp ||
+                      expiry.toDate().isAfter(DateTime.now());
+                  return notExpired &&
+                      categoryMatch &&
                       (_query.isEmpty || search.contains(_query));
                 }).toList();
                 docs.sort((a, b) {
@@ -126,8 +131,18 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
                   itemCount: docs.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) =>
-                      _ListingCard(data: docs[index].data()),
+                  itemBuilder: (context, index) => _ListingCard(
+                    id: docs[index].id,
+                    data: docs[index].data(),
+                    isOwner:
+                        FirebaseAuth.instance.currentUser?.uid ==
+                        docs[index].data()['sellerId'],
+                    onReport: () => _reportListing(docs[index].id),
+                    onStatus: (status) => docs[index].reference.update({
+                      'status': status,
+                      'updatedAt': FieldValue.serverTimestamp(),
+                    }),
+                  ),
                 );
               },
             ),
@@ -135,6 +150,57 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _reportListing(String listingId) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('İlanı bildirmek için giriş yap.')),
+      );
+      return;
+    }
+    const reasons = [
+      'Yanıltıcı ilan',
+      'Uygunsuz içerik',
+      'Satılmış veya eski ilan',
+      'Diğer',
+    ];
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('İlanı bildir'),
+        children: [
+          for (final option in reasons)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, option),
+              child: Text(option),
+            ),
+        ],
+      ),
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('marketplaceReports')
+          .doc('${listingId}_${user.uid}')
+          .set({
+            'listingId': listingId,
+            'reporterId': user.uid,
+            'reason': reason,
+            'status': 'open',
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bildirimin admin ekibine iletildi.')),
+        );
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bildirim gönderilemedi.')),
+        );
+    }
   }
 
   Future<void> _openSellerFlow() async {
@@ -205,8 +271,18 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
 }
 
 class _ListingCard extends StatelessWidget {
-  const _ListingCard({required this.data});
+  const _ListingCard({
+    required this.id,
+    required this.data,
+    required this.isOwner,
+    required this.onReport,
+    required this.onStatus,
+  });
+  final String id;
   final Map<String, dynamic> data;
+  final bool isOwner;
+  final VoidCallback onReport;
+  final ValueChanged<String> onStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -236,6 +312,11 @@ class _ListingCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (data['status'] == 'reserved')
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Chip(label: Text('Ayrıldı')),
+              ),
             const SizedBox(height: 7),
             Text(
               data['description'] as String? ?? '',
@@ -274,6 +355,37 @@ class _ListingCard extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.mail_outline, size: 18),
                   label: const Text('Satıcıya e-posta gönder'),
+                ),
+              ),
+            if (isOwner || !isOwner)
+              Align(
+                alignment: Alignment.centerRight,
+                child: PopupMenuButton<String>(
+                  tooltip: 'İlan işlemleri',
+                  onSelected: (value) =>
+                      value == 'report' ? onReport() : onStatus(value),
+                  itemBuilder: (_) => [
+                    if (isOwner)
+                      const PopupMenuItem(
+                        value: 'reserved',
+                        child: Text('Ayrıldı olarak işaretle'),
+                      ),
+                    if (isOwner)
+                      const PopupMenuItem(
+                        value: 'sold',
+                        child: Text('Satıldı'),
+                      ),
+                    if (isOwner)
+                      const PopupMenuItem(
+                        value: 'removed',
+                        child: Text('İlanı kaldır'),
+                      ),
+                    if (!isOwner)
+                      const PopupMenuItem(
+                        value: 'report',
+                        child: Text('İlanı bildir'),
+                      ),
+                  ],
                 ),
               ),
           ],
@@ -323,6 +435,9 @@ class _CreateListingScreenState extends State<_CreateListingScreen> {
         'sellerName': _name.text.trim(),
         'contactEmail': _showEmail ? widget.user.email : null,
         'status': 'active',
+        'expiresAt': Timestamp.fromDate(
+          DateTime.now().add(const Duration(days: 30)),
+        ),
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
