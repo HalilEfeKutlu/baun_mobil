@@ -26,6 +26,188 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /campusEvents/{eventId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /universityKnowledgeBase/{entryId} {
+      allow read: if isAdmin() || resource.data.published == true;
+      allow create, update: if isAdmin()
+        && request.resource.data.question is string
+        && request.resource.data.question.size() >= 3
+        && request.resource.data.question.size() <= 120
+        && request.resource.data.answer is string
+        && request.resource.data.answer.size() >= 3
+        && request.resource.data.answer.size() <= 2500
+        && request.resource.data.keywords is list
+        && request.resource.data.keywords.size() <= 20
+        && request.resource.data.sourceTitle is string
+        && request.resource.data.sourceTitle.size() <= 100
+        && request.resource.data.sourceUrl is string
+        && request.resource.data.published is bool
+        && request.resource.data.keys().hasOnly([
+          'question', 'answer', 'keywords', 'sourceTitle', 'sourceUrl',
+          'published', 'createdAt', 'updatedAt'
+        ]);
+      allow delete: if isAdmin();
+    }
+
+    match /campusSocialPosts/{postId} {
+      allow read: if resource.data.status == 'active'
+        || (signedIn() && resource.data.authorId == request.auth.uid)
+        || isAdmin();
+      allow create: if marketplaceApproved()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() >= 2
+        && request.resource.data.authorName.size() <= 40
+        && request.resource.data.category in ['general', 'question', 'study', 'event']
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 3
+        && request.resource.data.text.size() <= 500
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'authorId', 'authorName', 'category', 'text', 'status', 'createdAt'
+        ]);
+      allow update: if isAdmin()
+        || (marketplaceApproved()
+          && resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'updatedAt'
+          ])
+          && request.resource.data.status == 'removed'
+          && request.resource.data.updatedAt == request.time);
+      allow delete: if isAdmin();
+
+      match /comments/{commentId} {
+        allow read: if isAdmin()
+          || get(/databases/$(database)/documents/campusSocialPosts/$(postId)).data.status == 'active';
+        allow create: if marketplaceApproved()
+          && get(/databases/$(database)/documents/campusSocialPosts/$(postId)).data.status == 'active'
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() >= 2
+          && request.resource.data.authorName.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly([
+            'authorId', 'authorName', 'text', 'createdAt'
+          ]);
+        allow update: if false;
+        allow delete: if isAdmin()
+          || (marketplaceApproved() && resource.data.authorId == request.auth.uid);
+      }
+
+      match /likes/{uid} {
+        allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+        allow create: if marketplaceApproved()
+          && request.auth.uid == uid
+          && get(/databases/$(database)/documents/campusSocialPosts/$(postId)).data.status == 'active'
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
+        allow update: if false;
+        allow delete: if isAdmin()
+          || (marketplaceApproved() && request.auth.uid == uid);
+      }
+    }
+
+    match /campusSocialReports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.postId is string
+        && request.resource.data.reason in [
+          'Uygunsuz içerik', 'Spam veya yanıltıcı bilgi',
+          'Taciz veya kişisel bilgi', 'Diğer'
+        ]
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'postId', 'reporterId', 'reason', 'status', 'createdAt'
+        ])
+        && exists(/databases/$(database)/documents/campusSocialPosts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/campusSocialPosts/$(request.resource.data.postId)).data.status == 'active'
+        && get(/databases/$(database)/documents/campusSocialPosts/$(request.resource.data.postId)).data.authorId != request.auth.uid;
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /lostFoundPosts/{postId} {
+      allow read: if resource.data.status == 'active'
+        || (signedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if marketplaceApproved()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.kind in ['lost', 'found']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 70
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.location is string
+        && request.resource.data.location.size() >= 2
+        && request.resource.data.location.size() <= 100
+        && request.resource.data.occurredAt is timestamp
+        && request.resource.data.occurredAt <= request.time
+        && request.resource.data.posterName is string
+        && request.resource.data.posterName.size() >= 2
+        && request.resource.data.posterName.size() <= 40
+        && (request.resource.data.contactEmail == null
+          || request.resource.data.contactEmail == request.auth.token.email)
+        && request.resource.data.status == 'active'
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.keys().hasOnly([
+          'kind', 'title', 'description', 'location', 'occurredAt',
+          'ownerId', 'posterName', 'contactEmail', 'status',
+          'createdAt', 'updatedAt', 'expiresAt'
+        ]);
+      allow update: if isAdmin() || (marketplaceApproved()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'title', 'description', 'location', 'contactEmail', 'updatedAt'
+        ])
+        && request.resource.data.status in ['active', 'resolved', 'removed']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 70
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.location is string
+        && request.resource.data.location.size() >= 2
+        && request.resource.data.location.size() <= 100
+        && (request.resource.data.contactEmail == null
+          || request.resource.data.contactEmail == request.auth.token.email));
+      allow delete: if isAdmin();
+    }
+
+    match /lostFoundReports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.postId is string
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.reason in [
+          'Yanıltıcı paylaşım', 'Uygunsuz içerik',
+          'Eşya teslim edildi veya eski', 'Diğer'
+        ]
+        && request.resource.data.status == 'open'
+        && request.resource.data.keys().hasOnly([
+          'postId', 'reporterId', 'reason', 'status', 'createdAt'
+        ])
+        && exists(/databases/$(database)/documents/lostFoundPosts/$(request.resource.data.postId))
+        && get(/databases/$(database)/documents/lostFoundPosts/$(request.resource.data.postId)).data.status == 'active'
+        && get(/databases/$(database)/documents/lostFoundPosts/$(request.resource.data.postId)).data.ownerId != request.auth.uid;
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
     match /appAnnouncements/{announcementId} {
       allow read: if true;
       allow write: if isAdmin();

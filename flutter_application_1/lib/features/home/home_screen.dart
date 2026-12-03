@@ -9,6 +9,11 @@ import 'meal_menu.dart';
 import 'university_academic_calendar_repository.dart';
 import 'university_meal_menu_repository.dart';
 import '../transport/ring_schedule.dart';
+import '../schedule/student_class.dart';
+import '../schedule/student_schedule_repository.dart';
+import '../schedule/student_schedule_screen.dart';
+import '../campus_life/campus_life_screen.dart';
+import '../campus_life/campus_event.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -16,6 +21,8 @@ class HomeScreen extends StatefulWidget {
     this.academicCalendarRepository,
     this.onOpenAnnouncements,
     this.onOpenRing,
+    this.studentScheduleRepository,
+    this.onOpenAssistant,
     super.key,
   });
 
@@ -23,6 +30,8 @@ class HomeScreen extends StatefulWidget {
   final AcademicCalendarRepository? academicCalendarRepository;
   final VoidCallback? onOpenAnnouncements;
   final VoidCallback? onOpenRing;
+  final StudentScheduleRepository? studentScheduleRepository;
+  final VoidCallback? onOpenAssistant;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -32,6 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<MealMenu> _menuFuture;
   late AcademicCalendarRepository _academicCalendarRepository;
   late Future<AcademicCalendar> _calendarFuture;
+  late StudentScheduleRepository _studentScheduleRepository;
+  late Future<List<StudentClass>> _scheduleFuture;
 
   @override
   void initState() {
@@ -41,15 +52,23 @@ class _HomeScreenState extends State<HomeScreen> {
         const UniversityAcademicCalendarRepository();
     _menuFuture = widget.repository.fetchMenu();
     _calendarFuture = _academicCalendarRepository.fetchLatestCalendar();
+    _studentScheduleRepository =
+        widget.studentScheduleRepository ?? LocalStudentScheduleRepository();
+    _scheduleFuture = _studentScheduleRepository.loadClasses();
   }
 
   Future<void> _reload() async {
     setState(() {
       _menuFuture = widget.repository.fetchMenu();
       _calendarFuture = _academicCalendarRepository.fetchLatestCalendar();
+      _scheduleFuture = _studentScheduleRepository.loadClasses();
     });
     try {
-      await Future.wait<Object>([_menuFuture, _calendarFuture]);
+      await Future.wait<Object>([
+        _menuFuture,
+        _calendarFuture,
+        _scheduleFuture,
+      ]);
     } catch (_) {
       // The cards show their own error and retry states.
     }
@@ -65,6 +84,8 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
           _WelcomeHeader(date: now),
+          const SizedBox(height: 14),
+          _AssistantShortcut(onTap: widget.onOpenAssistant),
           const SizedBox(height: 22),
           _SectionHeading(
             icon: Icons.restaurant_rounded,
@@ -73,6 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 10),
           _buildMenuCard(context),
+          const SizedBox(height: 22),
+          _buildTodayScheduleCard(context, now),
           const SizedBox(height: 22),
           _RingOverviewCard(onTap: widget.onOpenRing),
           const SizedBox(height: 22),
@@ -83,6 +106,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 10),
           _AnnouncementsShortcut(onTap: widget.onOpenAnnouncements),
+          const SizedBox(height: 22),
+          const _CampusLifeShortcut(),
+          const _NextCampusEventCard(),
           const SizedBox(height: 22),
           _SectionHeading(
             icon: Icons.event_note_rounded,
@@ -95,6 +121,73 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _buildTodayScheduleCard(
+    BuildContext context,
+    DateTime now,
+  ) => FutureBuilder<List<StudentClass>>(
+    future: _scheduleFuture,
+    builder: (context, snapshot) {
+      final todayClasses =
+          (snapshot.data ?? const <StudentClass>[])
+              .where((item) => item.weekday == now.weekday)
+              .toList()
+            ..sort(compareStudentClasses);
+      final upcoming = todayClasses
+          .where((item) => item.endMinute > now.hour * 60 + now.minute)
+          .toList();
+          final currentMinute = now.hour * 60 + now.minute;
+          StudentClass? currentClass;
+          for (final item in todayClasses) {
+            if (item.startMinute <= currentMinute &&
+                item.endMinute > currentMinute) {
+              currentClass = item;
+              break;
+            }
+          }
+          final nextClass = upcoming.isEmpty || currentClass != null
+              ? null
+              : upcoming.first;
+      return Card(
+        child: ListTile(
+          onTap: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => StudentScheduleScreen(
+                  repository: _studentScheduleRepository,
+                ),
+              ),
+            );
+            if (mounted) {
+              setState(() {
+                _scheduleFuture = _studentScheduleRepository.loadClasses();
+              });
+            }
+          },
+          leading: const CircleAvatar(child: Icon(Icons.school_outlined)),
+          title: const Text('Bugünkü ders programın'),
+          subtitle: snapshot.connectionState == ConnectionState.waiting
+              ? const Text('Program yükleniyor…')
+                  : currentClass != null
+                  ? Text('Şu an: ${currentClass.name}')
+                  : nextClass == null
+              ? Text(
+                  todayClasses.isEmpty
+                      ? 'Derslerini eklemek için dokun.'
+                      : 'Bugünkü derslerin tamamlandı.',
+                )
+              : Text(
+                  '${StudentClass.formatMinute(nextClass.startMinute)} · '
+                  '${nextClass.name}'
+                  '${nextClass.location.isEmpty ? '' : ' · ${nextClass.location}'}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+        ),
+      );
+    },
+  );
 
   Widget _buildAcademicCalendarCard() {
     return FutureBuilder<AcademicCalendar>(
@@ -319,6 +412,86 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _formatDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+}
+
+class _CampusLifeShortcut extends StatelessWidget {
+  const _CampusLifeShortcut();
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const CampusLifeScreen())),
+      leading: const CircleAvatar(child: Icon(Icons.explore_outlined)),
+      title: const Text('Kampüs yaşamı'),
+      subtitle: const Text('Etkinlik, kayıp-buluntu ve öğrenci ağı'),
+      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+    ),
+  );
+}
+
+class _AssistantShortcut extends StatelessWidget {
+  const _AssistantShortcut({this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      onTap: onTap,
+      leading: const CircleAvatar(
+        backgroundColor: Color(0xFFEAF1F8),
+        child: Icon(Icons.auto_awesome_outlined, color: Color(0xFF173D64)),
+      ),
+      title: const Text('Üniversite asistanına sor'),
+      subtitle: const Text('Yemek, duyuru ve kampüs bilgileri'),
+      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+    ),
+  );
+}
+
+class _NextCampusEventCard extends StatelessWidget {
+  const _NextCampusEventCard();
+
+  @override
+  Widget build(BuildContext context) {
+    if (Firebase.apps.isEmpty) return const SizedBox.shrink();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('campusEvents')
+          .where('startsAt', isGreaterThanOrEqualTo: Timestamp.now())
+          .orderBy('startsAt')
+          .limit(1)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final event = CampusEvent.fromDocument(snapshot.data!.docs.first);
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Card(
+            child: ListTile(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CampusLifeScreen(),
+                ),
+              ),
+              leading: const CircleAvatar(
+                child: Icon(Icons.event_available_outlined),
+              ),
+              title: Text('Yaklaşan etkinlik: ${event.title}'),
+              subtitle: Text(
+                '${formatCampusDateTime(event.startsAt)} · ${event.location}',
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _RingOverviewCard extends StatefulWidget {

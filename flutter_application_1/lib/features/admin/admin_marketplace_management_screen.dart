@@ -32,10 +32,12 @@ class _Listings extends StatelessWidget {
         .where('status', whereIn: const ['active', 'reserved'])
         .snapshots(),
     builder: (context, snapshot) {
-      if (snapshot.hasError)
+      if (snapshot.hasError) {
         return Center(child: Text('İlanlar alınamadı: ${snapshot.error}'));
-      if (!snapshot.hasData)
+      }
+      if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
+      }
       final docs = snapshot.data!.docs;
       if (docs.isEmpty) return const Center(child: Text('Yayındaki ilan yok.'));
       return ListView.builder(
@@ -74,10 +76,12 @@ class _Reports extends StatelessWidget {
         .where('status', isEqualTo: 'open')
         .snapshots(),
     builder: (context, snapshot) {
-      if (snapshot.hasError)
+      if (snapshot.hasError) {
         return Center(child: Text('Şikâyetler alınamadı: ${snapshot.error}'));
-      if (!snapshot.hasData)
+      }
+      if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
+      }
       final docs = snapshot.data!.docs;
       if (docs.isEmpty) return const Center(child: Text('Açık şikâyet yok.'));
       return ListView.builder(
@@ -98,7 +102,7 @@ class _Reports extends StatelessWidget {
                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                     onPressed: () async {
                       final listingId = data['listingId'] as String?;
-                      if (listingId != null)
+                      if (listingId != null) {
                         await FirebaseFirestore.instance
                             .collection('marketplaceListings')
                             .doc(listingId)
@@ -106,6 +110,7 @@ class _Reports extends StatelessWidget {
                               'status': 'removed',
                               'updatedAt': FieldValue.serverTimestamp(),
                             });
+                      }
                       await doc.reference.update({
                         'status': 'resolved_removed',
                       });

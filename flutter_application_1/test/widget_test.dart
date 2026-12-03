@@ -1,14 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_application_1/app.dart';
+import 'package:flutter_application_1/features/assistant/university_assistant_screen.dart';
+import 'package:flutter_application_1/features/assistant/university_assistant_service.dart';
 import 'package:flutter_application_1/features/announcements/announcement.dart';
 import 'package:flutter_application_1/features/announcements/university_announcements_repository.dart';
 import 'package:flutter_application_1/features/home/meal_menu.dart';
 import 'package:flutter_application_1/features/home/academic_calendar.dart';
 import 'package:flutter_application_1/features/home/university_academic_calendar_repository.dart';
 import 'package:flutter_application_1/features/home/university_meal_menu_repository.dart';
+import 'package:flutter_application_1/features/schedule/student_class.dart';
+import 'package:flutter_application_1/features/schedule/student_schedule_repository.dart';
 
 void main() {
+  testWidgets('assistant keeps Turkish characters in typed questions', (
+    WidgetTester tester,
+  ) async {
+    final service = _FakeAssistantService();
+    const question = 'Çağış kampüsünde öğrenci işleri nerede? İğüşöç';
+
+    await tester.pumpWidget(
+      MaterialApp(home: UniversityAssistantScreen(service: service)),
+    );
+    await tester.enterText(find.byType(TextField), question);
+    await tester.tap(find.byTooltip('Soruyu gönder'));
+    await tester.pumpAndSettle();
+
+    expect(service.lastQuestion, question);
+    expect(find.text(question), findsOneWidget);
+  });
+
   testWidgets('home page displays the menu and latest-section labels', (
     WidgetTester tester,
   ) async {
@@ -17,6 +38,7 @@ void main() {
         mealMenuRepository: _FakeMenuRepository(),
         announcementsRepository: _FakeAnnouncementsRepository(),
         academicCalendarRepository: _FakeAcademicCalendarRepository(),
+        studentScheduleRepository: _FakeStudentScheduleRepository(),
       ),
     );
     await tester.pumpAndSettle();
@@ -24,7 +46,7 @@ void main() {
     expect(find.text('BAÜN Mobil'), findsOneWidget);
     expect(find.text('Bugünün menüsü'), findsOneWidget);
     expect(find.text('Mercimek Çorbası'), findsOneWidget);
-    expect(find.text('Duyurular'), findsNWidgets(2));
+    expect(find.text('Duyurular'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Akademik takvim'), 300);
     expect(find.text('Akademik takvim'), findsOneWidget);
   });
@@ -37,6 +59,7 @@ void main() {
         mealMenuRepository: _FakeMenuRepository(),
         announcementsRepository: _FakeAnnouncementsRepository(),
         academicCalendarRepository: _FakeAcademicCalendarRepository(),
+        studentScheduleRepository: _FakeStudentScheduleRepository(),
       ),
     );
 
@@ -62,6 +85,20 @@ void main() {
   });
 }
 
+class _FakeAssistantService extends UniversityAssistantService {
+  String? lastQuestion;
+
+  @override
+  Future<UniversityAssistantAnswer> answer(String rawQuestion) async {
+    lastQuestion = rawQuestion;
+    return const UniversityAssistantAnswer(
+      text: 'Deneme yanıtı.',
+      sources: [],
+      usedAi: false,
+    );
+  }
+}
+
 class _FakeMenuRepository implements MealMenuRepository {
   @override
   Future<MealMenu> fetchMenu() async {
@@ -80,6 +117,14 @@ class _FakeMenuRepository implements MealMenuRepository {
       ],
     );
   }
+}
+
+class _FakeStudentScheduleRepository implements StudentScheduleRepository {
+  @override
+  Future<List<StudentClass>> loadClasses() async => const [];
+
+  @override
+  Future<void> saveClasses(List<StudentClass> classes) async {}
 }
 
 class _FakeAnnouncementsRepository implements AnnouncementsRepository {

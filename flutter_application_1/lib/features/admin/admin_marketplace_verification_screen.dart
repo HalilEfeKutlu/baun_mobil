@@ -13,17 +13,20 @@ class AdminMarketplaceVerificationScreen extends StatelessWidget {
         .where('verificationStatus', isEqualTo: 'pending')
         .snapshots(),
     builder: (context, snapshot) {
-      if (snapshot.hasError)
+      if (snapshot.hasError) {
         return Center(
           child: Text('Doğrulama istekleri yüklenemedi: ${snapshot.error}'),
         );
-      if (!snapshot.hasData)
+      }
+      if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
+      }
       final docs = snapshot.data!.docs;
-      if (docs.isEmpty)
+      if (docs.isEmpty) {
         return const Center(
           child: Text('Bekleyen öğrenci doğrulama isteği yok.'),
         );
+      }
       return ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: docs.length,
@@ -106,7 +109,7 @@ class AdminMarketplaceVerificationScreen extends StatelessWidget {
         'verificationStatus': status,
         'reviewedAt': FieldValue.serverTimestamp(),
       });
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -116,10 +119,12 @@ class AdminMarketplaceVerificationScreen extends StatelessWidget {
             ),
           ),
         );
+      }
     } catch (error) {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('İşlem yapılamadı: $error')));
+      }
     }
   }
 }

@@ -9,6 +9,9 @@ import '../map/campus_map_screen.dart';
 import '../transport/ring_screen.dart';
 import '../shared/baun_brand_mark.dart';
 import '../marketplace/marketplace_screen.dart';
+import '../schedule/student_schedule_repository.dart';
+import '../assistant/university_assistant_screen.dart';
+import '../assistant/university_assistant_service.dart';
 
 class MainNavigationShell extends StatefulWidget {
   const MainNavigationShell({
@@ -16,11 +19,13 @@ class MainNavigationShell extends StatefulWidget {
     this.mealMenuRepository,
     this.announcementsRepository,
     this.academicCalendarRepository,
+    this.studentScheduleRepository,
   });
 
   final MealMenuRepository? mealMenuRepository;
   final AnnouncementsRepository? announcementsRepository;
   final AcademicCalendarRepository? academicCalendarRepository;
+  final StudentScheduleRepository? studentScheduleRepository;
 
   @override
   State<MainNavigationShell> createState() => _MainNavigationShellState();
@@ -64,8 +69,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         repository:
             widget.mealMenuRepository ?? const UniversityMealMenuRepository(),
         academicCalendarRepository: widget.academicCalendarRepository,
+        studentScheduleRepository: widget.studentScheduleRepository,
         onOpenAnnouncements: () => setState(() => _selectedIndex = 1),
         onOpenRing: () => setState(() => _selectedIndex = 2),
+        onOpenAssistant: _openAssistant,
       ),
       AnnouncementsScreen(
         repository:
@@ -91,6 +98,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Üniversite asistanı',
+            onPressed: _openAssistant,
+            icon: const Icon(Icons.auto_awesome_outlined),
+          ),
           IconButton(
             tooltip: 'Hesap',
             onPressed: () => Navigator.of(context).push(
@@ -118,6 +130,23 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               label: destination.label,
             ),
         ],
+      ),
+    );
+  }
+
+  void _openAssistant() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => UniversityAssistantScreen(
+          service: UniversityAssistantService(
+            mealMenuRepository:
+                widget.mealMenuRepository ?? const UniversityMealMenuRepository(),
+            announcementsRepository:
+                widget.announcementsRepository ??
+                const UniversityAnnouncementsRepository(),
+            academicCalendarRepository: widget.academicCalendarRepository,
+          ),
+        ),
       ),
     );
   }

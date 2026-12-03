@@ -4,6 +4,7 @@ import 'features/announcements/university_announcements_repository.dart';
 import 'features/home/university_academic_calendar_repository.dart';
 import 'features/home/university_meal_menu_repository.dart';
 import 'features/navigation/main_navigation_shell.dart';
+import 'features/schedule/student_schedule_repository.dart';
 
 class BaunMobilApp extends StatelessWidget {
   const BaunMobilApp({
@@ -11,11 +12,13 @@ class BaunMobilApp extends StatelessWidget {
     this.mealMenuRepository,
     this.announcementsRepository,
     this.academicCalendarRepository,
+    this.studentScheduleRepository,
   });
 
   final MealMenuRepository? mealMenuRepository;
   final AnnouncementsRepository? announcementsRepository;
   final AcademicCalendarRepository? academicCalendarRepository;
+  final StudentScheduleRepository? studentScheduleRepository;
 
   static const _navy = Color(0xFF173D64);
   static const _red = Color(0xFFC7474D);
@@ -68,6 +71,7 @@ class BaunMobilApp extends StatelessWidget {
         mealMenuRepository: mealMenuRepository,
         announcementsRepository: announcementsRepository,
         academicCalendarRepository: academicCalendarRepository,
+        studentScheduleRepository: studentScheduleRepository,
       ),
     );
   }

@@ -9,6 +9,10 @@ import '../map/campus_location.dart';
 import 'admin_marketplace_verification_screen.dart';
 import 'admin_marketplace_management_screen.dart';
 import 'admin_ring_schedule_screen.dart';
+import 'admin_campus_events_screen.dart';
+import 'admin_lost_found_screen.dart';
+import 'admin_university_knowledge_screen.dart';
+import 'admin_campus_social_screen.dart';
 
 class AdminLocationsScreen extends StatelessWidget {
   const AdminLocationsScreen({required this.user, super.key});
@@ -62,7 +66,7 @@ class _AdminLocationTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 5,
+    length: 9,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('BAÜN Mobil Yönetim'),
@@ -82,6 +86,10 @@ class _AdminLocationTabs extends StatelessWidget {
             Tab(text: 'Pazar doğrulamaları'),
             Tab(text: 'Pazar yönetimi'),
             Tab(text: 'Ring saatleri'),
+            Tab(text: 'Etkinlikler'),
+            Tab(text: 'Kayıp-buluntu'),
+            Tab(text: 'Asistan bilgileri'),
+            Tab(text: 'Kampüs ağı'),
           ],
         ),
       ),
@@ -92,6 +100,10 @@ class _AdminLocationTabs extends StatelessWidget {
           AdminMarketplaceVerificationScreen(),
           AdminMarketplaceManagementScreen(),
           AdminRingScheduleScreen(),
+          AdminCampusEventsScreen(),
+          AdminLostFoundScreen(),
+          AdminUniversityKnowledgeScreen(),
+          AdminCampusSocialScreen(),
         ],
       ),
     ),

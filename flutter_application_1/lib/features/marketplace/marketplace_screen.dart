@@ -947,7 +947,7 @@ class _MarketAccountScreenState extends State<MarketplaceAccountScreen> {
                     ),
                     title: Text(statusText),
                     subtitle: const Text(
-                      'Doğrulama durumu yalnızca pazar ilanları için kullanılır.',
+                      'Pazar ve kayıp-buluntu paylaşımı için öğrenci onayı gerekir.',
                     ),
                   ),
                 ),
